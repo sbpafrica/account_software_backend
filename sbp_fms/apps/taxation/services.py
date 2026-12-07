@@ -2,6 +2,7 @@ from decimal import Decimal
 from django.db import transaction
 from django.core.exceptions import ValidationError
 from apps.common.cache import CacheManager
+from apps.payables.models import PaymentVoucher
 from .models import TaxRule
 from .engines import GhanaTaxEngine
 
