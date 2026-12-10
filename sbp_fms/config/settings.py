@@ -360,12 +360,28 @@ EMAIL_BACKEND = os.environ.get(
     'EMAIL_BACKEND',
     'django.core.mail.backends.console.EmailBackend' if DEBUG else 'django.core.mail.backends.smtp.EmailBackend'
 )
-EMAIL_HOST = os.environ.get('EMAIL_HOST', 'smtp.gmail.com')
-EMAIL_PORT = int(os.environ.get('EMAIL_PORT', 587))
-EMAIL_USE_TLS = os.environ.get('EMAIL_USE_TLS', '1').strip().lower() in ('1', 'true', 'yes')
-EMAIL_HOST_USER = os.environ.get('EMAIL_HOST_USER', '')
-EMAIL_HOST_PASSWORD = os.environ.get('EMAIL_HOST_PASSWORD', '')
-DEFAULT_FROM_EMAIL = os.environ.get('DEFAULT_FROM_EMAIL', 'SBP Africa Accounting <notifications@sbp-africa.com>')
+EMAIL_HOST = os.environ.get('EMAIL_HOST') or os.environ.get('MAIL_HOST', 'smtp.zoho.com')
+EMAIL_PORT = int(os.environ.get('EMAIL_PORT') or os.environ.get('MAIL_PORT', 587))
+_mail_encryption = os.environ.get('MAIL_ENCRYPTION', '').strip().lower()
+EMAIL_USE_TLS = (
+    os.environ['EMAIL_USE_TLS'].strip().lower() in ('1', 'true', 'yes')
+    if 'EMAIL_USE_TLS' in os.environ
+    else (_mail_encryption != 'ssl')
+)
+EMAIL_USE_SSL = (
+    os.environ['EMAIL_USE_SSL'].strip().lower() in ('1', 'true', 'yes')
+    if 'EMAIL_USE_SSL' in os.environ
+    else (_mail_encryption == 'ssl')
+)
+EMAIL_HOST_USER = os.environ.get('EMAIL_HOST_USER') or os.environ.get('MAIL_USERNAME', '')
+EMAIL_HOST_PASSWORD = os.environ.get('EMAIL_HOST_PASSWORD') or os.environ.get('MAIL_PASSWORD', '')
+_default_from_addr = os.environ.get('MAIL_FROM_ADDRESS', 'enquiry@sbpafrica.group')
+_default_from_name = os.environ.get('MAIL_FROM_NAME', 'ACCOUNTS SBPAFRICA')
+DEFAULT_FROM_EMAIL = os.environ.get(
+    'DEFAULT_FROM_EMAIL',
+    f"{_default_from_name} <{_default_from_addr}>" if _default_from_name else _default_from_addr,
+)
+SERVER_EMAIL = DEFAULT_FROM_EMAIL
 
 # ============================================================================
 # PAYSTACK PAYMENT GATEWAY CONFIGURATION
