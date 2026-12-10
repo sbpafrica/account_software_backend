@@ -10,7 +10,7 @@ PYTEST := PYTHONPATH=sbp_fms uv run pytest sbp_fms
 .PHONY: help install dev migrate makemigrations superuser seed seed-clean shell test test-fast test-cov \
         validate-schema run gunicorn celery celery-beat collectstatic \
         infra-up infra-down infra-logs dev-docker-up dev-docker-down \
-        logs logs-app logs-celery logs-nginx logs-infra logs-file \
+        logs logs-all logs-app logs-celery logs-nginx logs-infra logs-file \
         deploy deploy-local restart status clean
 
 # ------------------------------------------------------------------------------
@@ -51,7 +51,8 @@ help:
 	@echo "   make dev-docker-down    Stop Full Local Dev Stack"
 	@echo ""
 	@echo " Logging & Monitoring:"
-	@echo "   make logs               Stream live logs from all backend services (Django, Celery Worker & Beat)"
+	@echo "   make logs               Stream combined live logs (App, Celery, Nginx, Infra, Files)"
+	@echo "   make logs-all           Alias for make logs (all services combined)"
 	@echo "   make logs-app           Stream Django/Gunicorn application logs"
 	@echo "   make logs-celery        Stream Celery background worker & scheduler logs"
 	@echo "   make logs-nginx         Stream Nginx access and error logs"
@@ -174,14 +175,40 @@ dev-docker-down:
 # 7. LOGGING & MONITORING
 # ------------------------------------------------------------------------------
 logs:
-	@echo "==> Streaming live logs from all SBP-FMS systemd services (Ctrl+C to exit)..."
-	@if command -v journalctl &>/dev/null && systemctl is-active --quiet sbp-fms 2>/dev/null; then \
-		journalctl -u sbp-fms -u sbp-fms-celery -u sbp-fms-celery-beat -f --no-hostname -o short-iso; \
-	elif [ -d logs ] && ls logs/*.log &>/dev/null; then \
-		tail -f -n 50 logs/*.log; \
-	else \
-		docker compose -f docker-compose.prod.yml logs -f; \
+	@echo "==> Streaming combined live logs (App, Celery, Nginx, Infra, Files) (Ctrl+C to exit)..."
+	@if [ -f /var/log/nginx/access.log ] && [ ! -r /var/log/nginx/access.log ] && command -v sudo &>/dev/null; then \
+		sudo -v || true; \
 	fi
+	@bash -c 'trap "kill 0 2>/dev/null" EXIT INT TERM; \
+		started=0; \
+		if command -v journalctl &>/dev/null && systemctl is-active --quiet sbp-fms 2>/dev/null; then \
+			journalctl -u sbp-fms -u sbp-fms-celery -u sbp-fms-celery-beat -f -n 50 --no-hostname -o short-iso | sed -u "s/^/[APP]   /" & \
+			started=1; \
+		fi; \
+		if [ -f /var/log/nginx/access.log ]; then \
+			if [ -r /var/log/nginx/access.log ]; then \
+				tail -f -n 50 /var/log/nginx/access.log /var/log/nginx/error.log | sed -u "s/^/[NGINX] /" & \
+				started=1; \
+			elif sudo -n true 2>/dev/null; then \
+				sudo tail -f -n 50 /var/log/nginx/access.log /var/log/nginx/error.log | sed -u "s/^/[NGINX] /" & \
+				started=1; \
+			fi; \
+		fi; \
+		if [ -f docker-compose.prod.yml ] && command -v docker &>/dev/null; then \
+			docker compose -f docker-compose.prod.yml logs -f --tail=50 2>/dev/null | sed -u "s/^/[INFRA] /" & \
+			started=1; \
+		fi; \
+		if [ -d logs ] && ls logs/*.log &>/dev/null; then \
+			tail -f -n 50 logs/*.log | sed -u "s/^/[FILE]  /" & \
+			started=1; \
+		fi; \
+		if [ "$$started" -eq 0 ]; then \
+			echo "No active log sources found."; \
+			exit 0; \
+		fi; \
+		wait'
+
+logs-all: logs
 
 logs-app:
 	@echo "==> Streaming Django Gunicorn application logs..."
